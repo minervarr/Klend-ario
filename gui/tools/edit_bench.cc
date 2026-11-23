@@ -47,6 +47,7 @@
 #include "text_inputs.hh"
 #include "theme.hh"
 #include "ui_metrics.hh"
+#include "ui_min_text_size.gen.h"   // kMinReadableTextSizePx, emitted by the build
 #include "week_layout.hh"
 #include "week_store.hh"
 

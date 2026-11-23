@@ -33,6 +33,7 @@
 #include "scene_render.hh"
 #include "text_inputs.hh"
 #include "ui_metrics.hh"
+#include "ui_min_text_size.gen.h"   // kMinReadableTextSizePx, emitted by the build
 
 namespace {
 

@@ -136,8 +136,7 @@ if(KLEND_BUILD_GUI)
     set(APP_SHELL_APP_ID       "klend-ario"  CACHE STRING "" FORCE)
 
     add_subdirectory(${VK_CANVAS_DIR}/core ${CMAKE_BINARY_DIR}/vk_canvas_build)
-    add_subdirectory(${CMAKE_SOURCE_DIR}/libs/firstparty/framework/App_shell
-                     ${CMAKE_BINARY_DIR}/app_shell_build)
+    add_subdirectory(${VK_CANVAS_DIR}/app_shell ${CMAKE_BINARY_DIR}/app_shell_build)
 
     if(WIN32 OR ANDROID)
         message(FATAL_ERROR
@@ -148,11 +147,11 @@ if(KLEND_BUILD_GUI)
     add_subdirectory(${VK_CANVAS_DIR}/core/capture ${CMAKE_BINARY_DIR}/vk_canvas_capture_build)
 
     # The UI text-size floor, computed from the faces this app actually ships
-    # (one). ui_metrics.cc includes the generated header, so the dependency is
-    # stated from here — the consumer owns the font list.
+    # (one). The consolidated app_shell no longer consumes the generated header;
+    # this app's week view still reads kMinReadableTextSizePx directly, so the
+    # consumers of the header below depend on the generator instead.
     include(AppShellMinTextSize)
     app_shell_generate_min_text_size(${CMAKE_SOURCE_DIR}/assets/fonts/ui/ui.otf)
-    add_dependencies(app_shell generate_ui_min_text_size)
 
     # Shaders: the font engine's five passes plus vk_canvas's overlay/image/
     # shape. Compiled next to the build tree, then copied beside the exe, which
@@ -169,8 +168,13 @@ if(KLEND_BUILD_GUI)
     vce_compile_slang(compile_font_shaders
         ${CMAKE_BINARY_DIR}/assets/shaders
         ${VK_CANVAS_DIR}/first_party/vulkan_font_engine/shaders_src
-        composite_vert composite_frag tiling coverage msdf_vert msdf_frag
+        composite_vert composite_frag msdf_vert msdf_frag
         glyph_area glyph_resolve)
+    # Compute entry points need the explicit stage.
+    vce_compile_slang_stage(compile_font_compute_shaders
+        ${CMAKE_BINARY_DIR}/assets/shaders
+        ${VK_CANVAS_DIR}/first_party/vulkan_font_engine/shaders_src
+        compute tiling coverage)
     vce_compile_slang(compile_canvas_shaders
         ${CMAKE_BINARY_DIR}/assets/shaders
         ${VK_CANVAS_DIR}/shaders_src
@@ -193,9 +197,10 @@ if(KLEND_BUILD_GUI)
         vk_canvas_capture # stbi_write_png for the in-app F12 screenshot
         vk_canvas_wayland)
 
+    target_include_directories(klend_ario_gui PRIVATE ${CMAKE_BINARY_DIR}/generated)
     target_compile_definitions(klend_ario_gui PRIVATE KLEND_ARIO_VERSION="${PROJECT_VERSION}")
     target_compile_options(klend_ario_gui PRIVATE -Wall)
-    add_dependencies(klend_ario_gui compile_font_shaders compile_canvas_shaders)
+    add_dependencies(klend_ario_gui compile_font_shaders compile_font_compute_shaders compile_canvas_shaders generate_ui_min_text_size)
 
     # Fonts and shaders beside the executable. A custom target rather than
     # install rules: the build tree has to be runnable, which is how this app
@@ -209,7 +214,7 @@ if(KLEND_BUILD_GUI)
         COMMAND ${CMAKE_COMMAND} -E copy_directory
                 ${CMAKE_SOURCE_DIR}/assets/fonts/ui $<TARGET_FILE_DIR:klend_ario_gui>/fonts/ui
         COMMENT "Copying fonts and shaders next to klend_ario_gui")
-    add_dependencies(klend_ario_gui_assets compile_font_shaders compile_canvas_shaders)
+    add_dependencies(klend_ario_gui_assets compile_font_shaders compile_font_compute_shaders compile_canvas_shaders)
     add_dependencies(klend_ario_gui klend_ario_gui_assets)
 
     # -----------------------------------------------------------------------
@@ -217,12 +222,13 @@ if(KLEND_BUILD_GUI)
     # -----------------------------------------------------------------------
     if(CMAKE_BUILD_TYPE STREQUAL "Debug")
         add_executable(klend_ario_capture tools/capture_main.cc src/scene_render.cc)
+        target_include_directories(klend_ario_capture PRIVATE ${CMAKE_BINARY_DIR}/generated)
         target_link_libraries(klend_ario_capture PRIVATE
             klend_ario_view
             vk_canvas_capture
             app_shell)
         target_compile_options(klend_ario_capture PRIVATE -Wall)
-        add_dependencies(klend_ario_capture compile_font_shaders compile_canvas_shaders)
+        add_dependencies(klend_ario_capture compile_font_shaders compile_font_compute_shaders compile_canvas_shaders generate_ui_min_text_size)
         add_dependencies(klend_ario_capture klend_ario_gui_assets)
     endif()
 
@@ -237,6 +243,7 @@ if(KLEND_BUILD_GUI)
     # because the atlas half needs vk_canvas_core and the shipped font.
     # -----------------------------------------------------------------------
     add_executable(klend_ario_edit_bench tools/edit_bench.cc)
+    target_include_directories(klend_ario_edit_bench PRIVATE ${CMAKE_BINARY_DIR}/generated)
     target_link_libraries(klend_ario_edit_bench PRIVATE
         klend_ario_view
         klend_ario_core
